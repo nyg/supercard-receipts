@@ -42,6 +42,32 @@ An explicit range and an explicit browser:
 
 Files are named `<date>_<time>_<store>_<total>CHF.pdf`, for example `2024-03-15_181200_Lausanne_42.50CHF.pdf`. Existing files are left alone, so an interrupted run resumes where it stopped.
 
+## Coupon suggestions
+
+`suggest-coupons.py` reads the receipts `download-tickets.py` saved, compares what you bought with the digital coupons (*Bons numériques*) currently on offer, and activates the ones you pick. It opens the same browser session as the downloader, so the same browser options apply.
+
+```bash
+.venv/bin/python download-tickets.py --from 2025-12-01 --to 2026-12-31
+.venv/bin/python suggest-coupons.py --from 2025-12-01
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--from YYYY-MM-DD` | one year ago | Oldest purchase to learn from |
+| `--tickets DIR` | `./tickets` | Where `download-tickets.py` saved the receipts |
+| `--language fr\|de\|it` | `fr` | Language of the coupon texts; use the one your receipts are printed in, since matching compares words |
+| `--cookies-from`, `--browser`, `--browser-path` | as above | Same as for `download-tickets.py` |
+
+Suggestions come in three groups:
+
+- **Things you buy**: the coupon names a brand that appears on your receipts and either names no particular product or one your receipt lines also mention.
+- **Your usual shopping**: coupons on the whole purchase, shown with how many of your purchases in that store format reached the minimum amount.
+- **Check before activating**: same brand but a different product (a Betty Bossi baking coupon when you buy Betty Bossi pizza), or a product word without a brand.
+
+Nothing is activated until you type the numbers to activate at the prompt. Supercard allows 20 active coupons at a time, and the prompt refuses a selection that would go over.
+
+Matching is plain word comparison, so expect misses: coupons describe products in prose, while receipts use abbreviated names such as `Coop MH Yogourt Mocca 180g`, and neither carries a product number to join on.
+
 ## Browser support
 
 Two different browsers are involved, and they do not have to be the same one.
@@ -81,6 +107,14 @@ The two endpoints, both reverse-engineered from the page's script at `libs.coop.
 | `/bin/coop/supercard/digitalReceipt/getPurchases.json` | Listing. Takes `dateMin` / `dateMax` as `YYYY-MM-DD`. Answers `401` without a logged-in session. |
 | `/bin/coop/kbk/kassenzettelpoc?bc=<encBarcode>&pdfType=receipt` | The PDF for one purchase. |
 
+The coupon endpoints, reverse-engineered from the coupon page's module at `libs.coop.ch/components/dc-module/v0.10.0/prod/browser/main.js`. They live on a separate gateway, `webapi.supercard.ch`, and every request carries an `X-Client-ID` header, a fresh `X-Correlation-ID` and, for the `protected` variants, `Authorization: Bearer <jwtToken>`:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `/bin/coop/supercard/oidc/pwa/configs.json` (on `www.supercard.ch`) | Returns `gatewayBaseUrl`, `xClientId` and `jwtToken`. `jwtToken` is empty unless the site session is signed in. |
+| `GET digital-coupons/api/v1/protected/dc?pageSize=9999&language=fr` | Coupons with your status for each (`OPEN`, `ACTIVE`, `NOTICE`, `COMPLETE`, `INACTIVE`), plus `activeCountMax` and `counts.active`. `public/dc` is the anonymous variant. |
+| `PUT digital-coupons/api/v1/protected/dc/action/activate?language=fr` | Activates the coupons whose codes are in `{"codes": [...]}`. A coupon with a `group` activates through its children's codes. `deactivate`, `favorite`, `unfavorite`, `hide` and `unhide` take the same body. |
+
 ## Notes and gotchas
 
 Some of these cost real time to rediscover, so they are written down here.
@@ -96,5 +130,11 @@ Some of these cost real time to rediscover, so they are written down here.
 **Being logged in in your browser does not mean the cookies on disk hold a live session.** The site session is a `CMSSESSIONID` session cookie on `www.supercard.ch` that stops being accepted a short while after your last page view. Your browser hides this, because the long-lived `TGC` cookie on `login.supercard.ch` signs you back in whenever you return. Replaying only the cookies therefore works minutes after a visit and gets a `401` later. That is why the script signs in again through the page's `_loginLink` (an OIDC authorize URL on `login.supercard.ch/cas`) when the listing is refused. If Supercard ID shows its login form instead of bouncing back, the single sign-on cookie is gone too and you have to log in again in your browser.
 
 **Without valid cookies the site serves a DataDome interstitial** — a page whose body is empty and which quietly loads `geo.captcha-delivery.com`. If you see an empty page instead of receipts, the cookies did not make it in.
+
+**The coupon gateway is called from inside the page too.** A plain HTTP client gets a DataDome `403` even for `configs.json`, and a `public/dc` request without `X-Client-ID` answers `400`. The page's own `fetch` with those headers goes through.
+
+**Receipts are read with pypdf's plain extraction, not its layout mode.** Plain mode keeps every line of the item table on one line with single spaces, so the item pattern anchors on the numbers at the right end: quantity, unit price, optional promotion price, line total, VAT code. pypdf glues the total label into `SommeCHF`, which `pdftotext` prints as `Somme CHF`. Discount lines such as `Rabais Bell -7.40` carry only an amount; with them counted, every receipt's lines add up to its printed total.
+
+**Purchases at Jumbo stores are listed under format `bh`,** a leftover from Coop Bau+Hobby, while Jumbo coupons say `jumbo`. The coupon script treats the two as the same format.
 
 **Do not point CDP Mode at your live browser profile directory.** `user_data_dir` is only supported when a prior CDP Mode session created it; the everyday profile gives you lock conflicts, "restore pages?" prompts, or a window that is not actually under control. This is why the cookies are extracted and re-injected rather than reused in place.
