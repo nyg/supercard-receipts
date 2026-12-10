@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: nyg/workflows/.github/workflows/python-ci.yml@a7a4d20312102491d489151e4fe17f56f9334754 # v1.5.0
+    with:
+      scripts: download-tickets.py suggest-coupons.py
