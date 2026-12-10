@@ -1,11 +1,13 @@
 import argparse
 import asyncio
 import base64
+import contextlib
 import datetime as dt
 import json
 import platform
 import re
 import shutil
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import browser_cookie3
@@ -437,6 +439,14 @@ def parse_args() -> argparse.Namespace:
         "--warranties", action="store_true",
         help="also download the warranty PDF of purchases that have one",
     )
+    add_browser_arguments(parser)
+    args = parser.parse_args()
+    if args.date_from > args.date_to:
+        parser.error("--from must not be later than --to")
+    return args
+
+
+def add_browser_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--cookies-from", dest="cookie_browser", choices=COOKIE_BROWSERS,
         metavar="BROWSER",
@@ -458,13 +468,12 @@ def parse_args() -> argparse.Namespace:
         "--browser-path", dest="driver_path",
         help="explicit path to the browser binary to drive",
     )
-    args = parser.parse_args()
-    if args.date_from > args.date_to:
-        parser.error("--from must not be later than --to")
-    return args
 
 
-async def run(args: argparse.Namespace) -> None:
+@contextlib.asynccontextmanager
+async def supercard_session(
+    args: argparse.Namespace, date_from: dt.date, date_to: dt.date
+) -> AsyncIterator[tuple]:
     cookie_browser, cookies = collect_cookies(args.cookie_browser)
     print(f"Read {len(cookies)} cookie(s) from {label(cookie_browser)}.")
 
@@ -493,10 +502,10 @@ async def run(args: argparse.Namespace) -> None:
         tab = await browser.get(PURCHASES_PAGE)
         await tab.wait(5)
 
-        print(f"Listing purchases from {args.date_from} to {args.date_to}...")
+        print(f"Listing purchases from {date_from} to {date_to}...")
         try:
             purchases = await list_purchases_signed_in(
-                browser, tab, args.date_from, args.date_to
+                browser, tab, date_from, date_to
             )
         except SessionRefused as refusal:
             raise SystemExit(
@@ -505,11 +514,15 @@ async def run(args: argparse.Namespace) -> None:
                 f"{label(cookie_browser)}, close it, then re-run."
             )
         print(f"Found {len(purchases)} purchase(s).")
-
-        saved = await download_all(tab, purchases, args.out_dir, args.warranties)
-        print(f"\nSaved {saved} PDF(s) to {args.out_dir.resolve()}")
+        yield tab, purchases
     finally:
         browser.stop()
+
+
+async def run(args: argparse.Namespace) -> None:
+    async with supercard_session(args, args.date_from, args.date_to) as (tab, purchases):
+        saved = await download_all(tab, purchases, args.out_dir, args.warranties)
+        print(f"\nSaved {saved} PDF(s) to {args.out_dir.resolve()}")
 
 
 if __name__ == "__main__":

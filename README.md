@@ -1,100 +1,115 @@
-# coop-supercard
+# supercard-receipts
 
-Downloads your digital till receipts (*tickets de caisse*) from [supercard.ch](https://www.supercard.ch) as PDFs, one file per purchase, filtered by date range.
+Get your Coop [Supercard](https://www.supercard.ch) digital receipts as PDFs, and find out which of the current digital coupons fit what you actually buy.
 
-Supercard only offers receipts one at a time behind a "show more" button, and the page is protected by DataDome bot detection. This script sidesteps both by reusing the session you already have in your everyday browser: it reads the supercard.ch cookies out of your local browser profile, injects them into a fresh browser instance under DevTools Protocol control, then calls the site's own JSON endpoints from inside the page.
+- `download-tickets.py` saves every receipt (*ticket de caisse*) in a date range as a PDF, one file per purchase.
+- `suggest-coupons.py` reads those receipts, matches the items on them against the coupons on offer (*Bons numériques*), and activates the ones you pick.
 
-## Requirements
+Neither script asks for your password. They reuse the login you already have in your everyday browser, by copying its supercard.ch cookies into a browser window they control.
 
-- Python 3.10+
-- A browser you are already logged in to supercard.ch with (see [Browser support](#browser-support))
+## Contents
+
+- [Install](#install)
+- [Usage](#usage)
+  - [Download receipts](#download-receipts)
+  - [Suggest coupons](#suggest-coupons)
+  - [Choose the browser](#choose-the-browser)
+- [Notes and gotchas](#notes-and-gotchas)
+
+## Install
+
+You need Python 3.10 or later, and a Chromium-based browser (Brave, Chrome, Edge, …) that is logged in to supercard.ch.
 
 ```bash
+git clone https://github.com/nyg/supercard-receipts.git
+cd supercard-receipts
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
 ## Usage
 
-**Close the browser you take the cookies from first.** Browsers hold a lock on their cookie database while running, which makes the cookie read fail or return stale data.
+Log in to supercard.ch in your browser, then quit the browser completely: the scripts read its cookies from disk, and a running browser keeps them locked. On macOS, answer the Keychain prompt for *"\<Browser\> Safe Storage"* with *Always Allow*.
 
-Current calendar year, into `./tickets`, auto-detecting which browser holds a supercard.ch session:
-
-```bash
-.venv/bin/python download-tickets.py
-```
-
-An explicit range and an explicit browser:
+### Download receipts
 
 ```bash
-.venv/bin/python download-tickets.py --from 2025-01-01 --to 2025-12-31 --cookies-from firefox
+.venv/bin/python download-tickets.py --from 2026-01-01 --to 2026-12-31
 ```
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--from YYYY-MM-DD` | January 1st of the current year | Start of the range |
-| `--to YYYY-MM-DD` | December 31st of the current year | End of the range |
+| `--from YYYY-MM-DD` | January 1st of this year | Start of the range |
+| `--to YYYY-MM-DD` | December 31st of this year | End of the range |
 | `--out DIR` | `./tickets` | Where to write the PDFs |
-| `--warranties` | off | Also fetch the guarantee PDF of purchases that have one |
-| `--cookies-from BROWSER` | first browser found holding a supercard.ch session | Which browser's session to reuse |
-| `--browser BROWSER` | the cookie source if it is Chromium-based, else the first Chromium browser installed | Which Chromium-based browser to drive |
-| `--browser-path PATH` | auto-detected | Explicit path to the browser binary to drive, when auto-detection picks the wrong one |
+| `--warranties` | off | Also save the warranty PDF of purchases that have one |
 
-Files are named `<date>_<time>_<store>_<total>CHF.pdf`, for example `2024-03-15_181200_Lausanne_42.50CHF.pdf`. Existing files are left alone, so an interrupted run resumes where it stopped.
+Files are named `<date>_<time>_<store>_<total>CHF.pdf`, for example `2024-03-15_181200_Lausanne_42.50CHF.pdf`. Files already there are skipped, so a second run only fetches what is new.
 
-## Browser support
+### Suggest coupons
 
-Two different browsers are involved, and they do not have to be the same one.
+Download the receipts first, then:
 
-**The cookie source** — where your supercard.ch login lives. Anything [`browser_cookie3`](https://pypi.org/project/browser-cookie3/) can read: Brave, Chrome, Chromium, Edge, Vivaldi, Opera, Opera GX, Arc, Firefox, LibreWolf, Safari.
+```bash
+.venv/bin/python suggest-coupons.py
+```
 
-**The driven browser** — the fresh instance the script launches under CDP control. Must be Chromium-based: Brave, Chrome, Chromium, Edge, Vivaldi, Opera, Opera GX, Arc. Firefox and Safari cannot be driven this way; SeleniumBase's Pure CDP Mode speaks the Chrome DevTools Protocol only. Firefox's remote protocol does not expose the equivalent stealth surface, and Safari has no CDP at all.
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--from YYYY-MM-DD` | one year ago | Oldest purchase to learn from |
+| `--tickets DIR` | `./tickets` | Where the receipts are |
+| `--language fr\|de\|it` | `fr` | Language of the coupon texts; pick the one your receipts are printed in |
 
-**Mixing the two mostly does not work.** DataDome binds its token to the browser fingerprint that solved the challenge, so a `datadome` cookie minted in Firefox or Safari is likely to be rejected when replayed from Chromium — you get the interstitial instead of the purchases page. The script warns when it detects a mismatch. If you hit it, log in to supercard.ch in a Chromium-based browser and use that one for both.
+The suggestions come in three groups: coupons for brands and products on your receipts, coupons on the whole purchase (with how many of your purchases reached the minimum amount), and weaker matches to check first, such as a Betty Bossi baking coupon when you buy Betty Bossi pizza. The script then asks which ones to activate, as numbers and ranges like `1,3-5`. Pressing Enter activates nothing. Supercard allows 20 active coupons at a time.
 
-## OS support
+Matching compares words, so it misses some coupons: receipts abbreviate product names, coupons describe them in prose, and neither carries a product number.
 
-macOS, Linux and Windows. The cookie decryption is what differs per platform.
+### Choose the browser
 
-| | macOS | Linux | Windows |
-| --- | --- | --- | --- |
-| Chromium-based | Keychain prompt on first run | `gnome-keyring` / `kwallet`, or the hardcoded fallback key | App-bound encryption may block reads (see below) |
-| Firefox / LibreWolf | works | works | works |
-| Safari | needs Full Disk Access | n/a | n/a |
+Both scripts take these options:
 
-- **macOS** raises a Keychain prompt for *"\<Browser\> Safe Storage"* on the first run. Approve it (*Always Allow*) or the cookie read blocks indefinitely. For Safari, grant your terminal **Full Disk Access** in *System Settings → Privacy & Security*, otherwise the cookie file is unreadable.
-- **Linux** may prompt the desktop keyring for the browser's encryption key. Browsers started with `--password-store=basic` use a fixed key instead and need no prompt.
-- **Windows**: recent Chrome/Brave/Edge builds use app-bound encryption, which `browser_cookie3` cannot read. If it comes back empty, either use Firefox as the cookie source or try [`rookiepy`](https://pypi.org/project/rookiepy/) (`rookiepy.brave(["supercard.ch"])`).
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--cookies-from BROWSER` | the first browser found with a supercard.ch login | Browser whose login to reuse: `brave`, `chrome`, `chromium`, `edge`, `vivaldi`, `opera`, `opera_gx`, `arc`, `firefox`, `librewolf` or `safari` |
+| `--browser BROWSER` | the cookie source if it is Chromium-based, else the first Chromium browser installed | Browser to launch; must be Chromium-based |
+| `--browser-path PATH` | detected | The binary to launch, when detection picks the wrong one |
 
-## How it works
-
-1. `browser_cookie3` reads and decrypts the supercard.ch cookies from the browser profile on disk.
-2. A fresh Chromium-based browser starts under SeleniumBase's Pure CDP Mode, using its native async API (`cdp_util.start_async`).
-3. The cookies go in through `Network.setCookies`, which carries over the site session (`CMSSESSIONID`), the Supercard ID single sign-on cookie (`TGC` on `login.supercard.ch`) and the already-validated `datadome` token.
-4. The purchases page is loaded, and the site's own endpoints are called from inside it with `fetch(..., {credentials: 'include'})`, so every request looks exactly like one the page itself made.
-5. If the listing is refused because the site session has expired, the script follows the page's own login link once. Supercard ID recognises the single sign-on cookie, sends the browser straight back, and the listing is retried.
-
-The two endpoints, both reverse-engineered from the page's script at `libs.coop.ch/digital-receipt/prod/script-foot.js`:
-
-| Endpoint | Purpose |
-| --- | --- |
-| `/bin/coop/supercard/digitalReceipt/getPurchases.json` | Listing. Takes `dateMin` / `dateMax` as `YYYY-MM-DD`. Answers `401` without a logged-in session. |
-| `/bin/coop/kbk/kassenzettelpoc?bc=<encBarcode>&pdfType=receipt` | The PDF for one purchase. |
+Use the same Chromium-based browser for both. The site's bot protection (DataDome) ties its cookie to the browser that earned it, so a login copied from Firefox or Safari into Chromium usually gets blocked.
 
 ## Notes and gotchas
 
-Some of these cost real time to rediscover, so they are written down here.
+**Reading the cookies fails.**
 
-**Pagination is cursor-based, not page-based.** `getPurchases.json` accepts a `currentPage` parameter, but it does nothing past the first page — the site itself always sends `currentPage: 0` and instead passes the last item's `endtimestamp` to get the next batch. Page size is 20.
+- **macOS:** the read waits until you answer the Keychain prompt. Safari's cookies need *Full Disk Access* for your terminal. `Details: authorization denied` usually means macOS does not let the app you run the script from read other apps' data; `ls` on the browser's profile folder then says `Operation not permitted`. This happens in terminals built into other apps. Run the script from Terminal or iTerm and allow its *access data from other apps* prompt, or give the app *Full Disk Access*.
+- **Linux:** the desktop keyring may prompt for the browser's key.
+- **Windows:** recent Chrome, Brave and Edge use app-bound encryption, which `browser_cookie3` cannot read. Use Firefox as the cookie source, or try [`rookiepy`](https://pypi.org/project/rookiepy/).
 
-**Cookies must be `mycdp.network.CookieParam` objects, with `expires` wrapped in `network.TimeSinceEpoch`.** `CookieParam.to_json()` calls `self.expires.to_json()`, which a plain `float` does not have, and `Network.setCookies` calls `to_json()` on every entry, so plain dicts fail the same way. Both failures are easy to miss: they surface as cookies silently not being set.
+**An empty page instead of receipts** is the DataDome interstitial: the cookies did not make it in.
 
-**`Network.setCookies` is a no-op on `about:blank`.** The browser navigates to the domain before injecting, and only then to the target page.
+**Being logged in in your browser does not mean the cookies on disk still work.** The site session (`CMSSESSIONID` on `www.supercard.ch`) expires a short while after your last visit, and your browser hides this because the long-lived single sign-on cookie (`TGC` on `login.supercard.ch`) logs you back in. When the listing is refused, the scripts follow the page's own login link (`_loginLink`) once, and the single sign-on cookie completes it without a password. If Supercard ID shows its login form instead, log in again in your browser.
 
-**The purchases page says nothing about whether you are logged in.** Anonymous visitors get the same page at the same URL with the same title (`Mes achats – Supercard`), just without receipts in it. The script used to compare the title to detect a login and broke the day the site renamed it, so the login check is now the listing endpoint itself: a `401` or `403` from `getPurchases.json` means the session was not accepted. The page has also moved once already, from `/fr/appli-services-numerique/mes-achats.html` to `/fr/profiter/avantages/mes-achats.html`; the old address still redirects.
+**Login state comes from the listing, not the page.** Anonymous visitors get the purchases page at the same URL and with the same title. A `401` or `403` from `getPurchases.json` is the only reliable signal.
 
-**Being logged in in your browser does not mean the cookies on disk hold a live session.** The site session is a `CMSSESSIONID` session cookie on `www.supercard.ch` that stops being accepted a short while after your last page view. Your browser hides this, because the long-lived `TGC` cookie on `login.supercard.ch` signs you back in whenever you return. Replaying only the cookies therefore works minutes after a visit and gets a `401` later. That is why the script signs in again through the page's `_loginLink` (an OIDC authorize URL on `login.supercard.ch/cas`) when the listing is refused. If Supercard ID shows its login form instead of bouncing back, the single sign-on cookie is gone too and you have to log in again in your browser.
+**Pagination is cursor-based.** `getPurchases.json` ignores `currentPage` past 0; the next batch of 20 comes from passing the last item's `endtimestamp`.
 
-**Without valid cookies the site serves a DataDome interstitial** — a page whose body is empty and which quietly loads `geo.captcha-delivery.com`. If you see an empty page instead of receipts, the cookies did not make it in.
+**Cookies must be `mycdp.network.CookieParam` objects with `expires` wrapped in `network.TimeSinceEpoch`.** Plain dicts or floats fail without an error: the cookies are just not set. `Network.setCookies` also does nothing on `about:blank`, so the browser opens the site before injecting them.
 
-**Do not point CDP Mode at your live browser profile directory.** `user_data_dir` is only supported when a prior CDP Mode session created it; the everyday profile gives you lock conflicts, "restore pages?" prompts, or a window that is not actually under control. This is why the cookies are extracted and re-injected rather than reused in place.
+**Do not point CDP Mode at your live browser profile** with `user_data_dir`: it causes lock conflicts and windows that are not under control. That is why cookies are copied instead.
+
+**Every request is a `fetch` from inside the page.** A plain HTTP client gets a DataDome `403`, even on `configs.json`.
+
+**Coupon requests need headers.** `webapi.supercard.ch` answers `400` without `X-Client-ID`, and the `protected` endpoints need `Authorization: Bearer <jwtToken>`. Both values come from `configs.json`, which only returns a token once the site session is signed in.
+
+**Receipts are read with pypdf's plain extraction.** Each item line ends in quantity, unit price, optional promotion price, line total and VAT code, which is what the pattern anchors on. pypdf prints the total as `SommeCHF`. Discount lines such as `Rabais Bell -7.40` carry only an amount; counting them, every receipt adds up to its printed total.
+
+**Jumbo purchases are listed under format `bh`** (from Coop Bau+Hobby), while Jumbo coupons say `jumbo`.
+
+The endpoints, found in the site's scripts (`libs.coop.ch/digital-receipt/prod/script-foot.js` and `libs.coop.ch/components/dc-module/v0.10.0/prod/browser/main.js`):
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /bin/coop/supercard/digitalReceipt/getPurchases.json?dateMin=…&dateMax=…` | Purchase listing |
+| `GET /bin/coop/kbk/kassenzettelpoc?bc=<encBarcode>&pdfType=receipt` | The PDF of one purchase |
+| `GET /bin/coop/supercard/oidc/pwa/configs.json` | `gatewayBaseUrl`, `xClientId`, and `jwtToken` when signed in |
+| `GET {gateway}/digital-coupons/api/v1/protected/dc?pageSize=9999&language=fr` | Coupons with your status for each (`OPEN`, `ACTIVE`, …), `activeCountMax` and `counts.active`; `public/dc` is the anonymous list |
+| `PUT {gateway}/digital-coupons/api/v1/protected/dc/action/activate?language=fr` | Activates `{"codes": [...]}`; a coupon with a `group` activates through its children's codes. `deactivate`, `favorite`, `unfavorite`, `hide` and `unhide` take the same body |
