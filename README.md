@@ -109,7 +109,11 @@ The endpoints, found in the site's scripts (`libs.coop.ch/digital-receipt/prod/s
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /bin/coop/supercard/digitalReceipt/getPurchases.json?dateMin=…&dateMax=…` | Purchase listing |
-| `GET /bin/coop/kbk/kassenzettelpoc?bc=<encBarcode>&pdfType=receipt` | The PDF of one purchase |
+| `GET /bin/coop/kbk/kassenzettelpoc?bc=<encBarcode>&pdfType=receipt` | The PDF of one in-store purchase |
+| `GET /bin/coop/kbk/kassenzettelpoc?bc=<encTransNumber>&pdfType=prontoReceipt` | The PDF of a Coop Pronto purchase (`formatId` `pronto`), which carries no `encBarcode` |
+| `GET /bin/coop/kbk/kassenzettelpoc?bc=<encTransNumber>&pdfType=bill&format=<formatId>` | The bill of an online purchase |
 | `GET /bin/coop/supercard/oidc/pwa/configs.json` | `gatewayBaseUrl`, `xClientId`, and `jwtToken` when signed in |
 | `GET {gateway}/digital-coupons/api/v1/protected/dc?pageSize=9999&language=fr` | Coupons with your status for each (`OPEN`, `ACTIVE`, …), `activeCountMax` and `counts.active`; `public/dc` is the anonymous list |
 | `PUT {gateway}/digital-coupons/api/v1/protected/dc/action/activate?language=fr` | Activates `{"codes": [...]}`; a coupon with a `group` activates through its children's codes. `deactivate`, `favorite`, `unfavorite`, `hide` and `unhide` take the same body |
+
+The page picks the purchase PDF by `online` first, then by `location.specificFormatId` falling back to `location.formatId`, and the script mirrors that choice. The bill's `format` parameter is the plain `location.formatId`, as in the page's script.
