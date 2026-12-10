@@ -390,17 +390,32 @@ def receipt_filename(purchase: dict, kind: str) -> str:
     return f"{when}_{shop}{amount}{suffix}.pdf"
 
 
+def receipt_query(purchase: dict) -> str | None:
+    location = purchase.get("location", {})
+    format_id = location.get("specificFormatId") or location.get("formatId")
+    if purchase.get("online"):
+        code = purchase.get("encTransNumber")
+        return code and f"bc={code}&pdfType=bill&format={location.get('formatId')}"
+    if format_id == "pronto":
+        code = purchase.get("encTransNumber")
+        return code and f"bc={code}&pdfType=prontoReceipt"
+    code = purchase.get("encBarcode")
+    return code and f"bc={code}&pdfType=receipt"
+
+
 async def download_all(tab, purchases: list[dict], out_dir: Path, warranties: bool) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     saved = 0
 
     for index, purchase in enumerate(purchases, start=1):
-        wanted = [("receipt", purchase.get("encBarcode"))]
-        if warranties and purchase.get("hasWarranty") and not purchase.get("online"):
-            wanted.append(("warranty", purchase.get("encBarcode")))
+        wanted = [("receipt", receipt_query(purchase))]
+        barcode = purchase.get("encBarcode")
+        if warranties and purchase.get("hasWarranty") and not purchase.get("online") and barcode:
+            wanted.append(("warranty", f"bc={barcode}&pdfType=warranty"))
 
-        for kind, barcode in wanted:
-            if not barcode:
+        for kind, query in wanted:
+            if not query:
+                print(f"[{index}/{len(purchases)}] no {kind} offered for this purchase")
                 continue
             target = out_dir / receipt_filename(purchase, kind)
             if target.exists():
@@ -409,7 +424,7 @@ async def download_all(tab, purchases: list[dict], out_dir: Path, warranties: bo
                 continue
 
             print(f"[{index}/{len(purchases)}] {target.name}")
-            pdf = await fetch_pdf(tab, f"{RECEIPT_API}?bc={barcode}&pdfType={kind}")
+            pdf = await fetch_pdf(tab, f"{RECEIPT_API}?{query}")
             if pdf:
                 target.write_bytes(pdf)
                 saved += 1
