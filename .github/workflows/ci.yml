@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   ci:
-    uses: nyg/workflows/.github/workflows/python-ci.yml@a7a4d20312102491d489151e4fe17f56f9334754 # v1.5.0
+    uses: nyg/workflows/.github/workflows/python-ci.yml@300bf64d342c57c320d34bc46f4ad25ef9eaa4fb # v1.5.0
     with:
       scripts: download-tickets.py suggest-coupons.py
