@@ -44,7 +44,7 @@ WHOLE_BASKET = re.compile(r"\b(?:montant|assortiment|einkauf\w*|sortiment|import
 
 GENERIC_NAMES = {
     "original", "noel", "bio", "coop", "chf", "fr", "superpoints", "shop",
-    "weihnachten", "natale",
+    "weihnachten", "natale", "superpunkte", "punti",
 }
 STOPWORDS = {
     "sur", "tous", "toutes", "tout", "toute", "les", "le", "la", "l", "d", "de",
@@ -60,6 +60,11 @@ STOPWORDS = {
     "im", "von", "fur", "su", "tutti", "tutte", "il", "lo", "gli", "di", "da",
     "del", "della", "dei", "e", "o", "con", "prodotti", "articoli",
     "assortimento", "scelta", "acquisto", "ml", "cl", "g", "kg", "x", "cts",
+    "rabatt", "sconto", "ganze", "ganzen", "gesamte", "gesamten",
+    "sortiement", "artikel", "aktionsartikel", "verpackt", "ca",
+    "per", "nicht", "kumulierbar", "anderen", "promotionen", "aktionen",
+    "eines", "einer", "einem", "marke", "inkl", "pro", "je", "zum", "zur",
+    "einkaufsbetrag", "einkaufswert", "tutto", "intero",
 }
 
 
@@ -149,7 +154,7 @@ def load_receipts(
 def brand_phrases(description: str) -> list[list[str]]:
     phrases, current = [], []
     for token in WORD.findall(description):
-        words = normalize(token).split()
+        words = [word for word in normalize(token).split() if word not in STOPWORDS]
         if token[0].isupper() and words and not set(words) <= GENERIC_NAMES:
             current.extend(words)
             continue
