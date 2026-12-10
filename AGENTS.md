@@ -13,6 +13,8 @@ Two Python scripts, no package, no framework, no tests:
 
 Use `.venv/` explicitly; agent shells have no activation step. Pin new dependencies to an exact version in `requirements.txt`, then `.venv/bin/pip install -r requirements.txt`.
 
+CI (`.github/workflows/ci.yml`) calls the shared Python CI of `nyg/workflows`: it installs `requirements.txt`, compiles every file and runs both scripts with `--help`, on the Python version in `.tool-versions`. A new script belongs in its `scripts` list. Renovate updates `requirements.txt`, `.tool-versions` and the workflow pin.
+
 ## Running it
 
 **Never run either script end to end unattended.** A real run reads the user's browser cookies (Keychain prompt on macOS), opens a browser window on their live supercard.ch session and writes files. `suggest-coupons.py` can also activate coupons on their account: never answer its prompt for them.
