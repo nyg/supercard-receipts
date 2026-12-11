@@ -43,8 +43,8 @@ WORD = re.compile(r"[^\W\d_][\w'’®-]*|\S")
 WHOLE_BASKET = re.compile(r"\b(?:montant|assortiment|einkauf\w*|sortiment|importo|assortimento)\b")
 
 GENERIC_NAMES = {
-    "original", "noel", "bio", "coop", "chf", "fr", "superpoints", "shop",
-    "weihnachten", "natale", "superpunkte", "punti",
+    "original", "noel", "bio", "coop", "chf", "fr", "shop",
+    "weihnachten", "natale",
 }
 STOPWORDS = {
     "sur", "tous", "toutes", "tout", "toute", "les", "le", "la", "l", "d", "de",
@@ -65,6 +65,7 @@ STOPWORDS = {
     "per", "nicht", "kumulierbar", "anderen", "promotionen", "aktionen",
     "eines", "einer", "einem", "marke", "inkl", "pro", "je", "zum", "zur",
     "einkaufsbetrag", "einkaufswert", "tutto", "intero",
+    "superpoints", "superpunkte", "superpunti", "punti",
 }
 
 
