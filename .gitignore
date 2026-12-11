@@ -4,3 +4,4 @@ __pycache__/
 downloaded_files/
 latest_logs/
 tickets/
+.DS_Store
